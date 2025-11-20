@@ -1,0 +1,102 @@
+name: Deploy Lambda Backend
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/serverless/**'
+      - 'infrastructure/sam/**'
+      - '.github/workflows/deploy-lambda.yml'
+  workflow_dispatch:  # Allow manual triggering
+
+env:
+  AWS_REGION: us-east-1
+  SAM_CLI_VERSION: 1.120.0
+
+jobs:
+  deploy:
+    name: Build and Deploy Lambda
+    runs-on: ubuntu-latest  # x86_64 architecture - matches Lambda
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install AWS SAM CLI
+        run: |
+          pip install aws-sam-cli==${{ env.SAM_CLI_VERSION }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build SAM application
+        working-directory: infrastructure/sam
+        run: |
+          echo "Building Lambda container image..."
+          sam build --template backend.yaml
+
+      - name: Deploy SAM application
+        working-directory: infrastructure/sam
+        run: |
+          echo "Deploying to AWS..."
+          sam deploy \
+            --config-env backend \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --force-upload
+
+      - name: Verify deployment
+        working-directory: infrastructure/sam
+        run: |
+          echo "Verifying Lambda function deployment..."
+          FUNCTION_NAME=$(aws cloudformation describe-stack-resources \
+            --stack-name mlb-showdown-backend \
+            --region ${{ env.AWS_REGION }} \
+            --query "StackResources[?ResourceType=='AWS::Lambda::Function'].PhysicalResourceId" \
+            --output text)
+          
+          if [ -z "$FUNCTION_NAME" ]; then
+            echo "❌ Error: Could not find Lambda function"
+            exit 1
+          fi
+          
+          echo "✓ Found Lambda function: $FUNCTION_NAME"
+          
+          # Check function configuration
+          CONFIG=$(aws lambda get-function-configuration \
+            --function-name "$FUNCTION_NAME" \
+            --region ${{ env.AWS_REGION }} \
+            --query '[PackageType,Code.ImageUri,ImageConfig.Command[0],State]' \
+            --output json)
+          
+          PACKAGE_TYPE=$(echo "$CONFIG" | jq -r '.[0]')
+          IMAGE_URI=$(echo "$CONFIG" | jq -r '.[1]')
+          IMAGE_COMMAND=$(echo "$CONFIG" | jq -r '.[2]')
+          STATE=$(echo "$CONFIG" | jq -r '.[3]')
+          
+          echo "Package Type: $PACKAGE_TYPE"
+          echo "State: $STATE"
+          echo "Image URI: ${IMAGE_URI:-<not set>}"
+          echo "Image Command: ${IMAGE_COMMAND:-<not set>}"
+          
+          if [ "$PACKAGE_TYPE" != "Image" ] || [ "$STATE" != "Active" ]; then
+            echo "❌ Deployment verification failed"
+            exit 1
+          fi
+          
+          echo "✅ Deployment verified successfully"
+
