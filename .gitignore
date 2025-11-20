@@ -8,3 +8,21 @@ wheels/
 
 # Virtual environments
 .venv
+
+# SAM build artifacts
+.aws-sam/
+infrastructure/sam/packaged*.yaml
+infrastructure/sam/.aws-sam/
+
+# Node modules
+node_modules/
+
+# Environment variables
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

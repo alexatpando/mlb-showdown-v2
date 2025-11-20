@@ -1,0 +1,34 @@
+{
+  "version": "2.0",
+  "routeKey": "GET /products",
+  "rawPath": "/products",
+  "rawQueryString": "year=2024",
+  "headers": {
+    "accept": "application/json",
+    "content-type": "application/json",
+    "host": "api.example.com",
+    "user-agent": "test-client"
+  },
+  "queryStringParameters": {
+    "year": "2024"
+  },
+  "requestContext": {
+    "accountId": "123456789012",
+    "apiId": "test-api",
+    "domainName": "api.example.com",
+    "domainPrefix": "api",
+    "http": {
+      "method": "GET",
+      "path": "/products",
+      "protocol": "HTTP/1.1",
+      "sourceIp": "127.0.0.1",
+      "userAgent": "test-client"
+    },
+    "requestId": "test-request-id",
+    "routeKey": "GET /products",
+    "stage": "$default",
+    "time": "01/Jan/2025:00:00:00 +0000",
+    "timeEpoch": 1704067200000
+  },
+  "isBase64Encoded": false
+}

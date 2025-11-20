@@ -34,6 +34,9 @@ backend:
       capabilities: "CAPABILITY_IAM"
       confirm_changeset: false
       fail_on_empty_changeset: false
+  build:
+    parameters:
+      use_container: true
   deploy:
     parameters:
       resolve_s3: true

@@ -69,106 +69,46 @@ jobs:
           echo "✓ backend/serverless found"
           ls -la ${{ github.workspace }}/backend/serverless/functions/
 
-      - name: Build SAM application
+      - name: Build and Deploy SAM application
         working-directory: infrastructure/sam
         env:
           ECR_REPOSITORY: 471112678468.dkr.ecr.us-east-1.amazonaws.com/mlb-showdown-cards
         run: |
-          echo "Building Lambda container image..."
+          echo "Building and deploying Lambda container image..."
           echo "Working directory: $(pwd)"
           echo "ECR Repository: $ECR_REPOSITORY"
-          
+
           # Verify required paths
           if [ ! -d "${{ github.workspace }}/backend/serverless/functions" ]; then
             echo "❌ Error: DockerContext path not found: ${{ github.workspace }}/backend/serverless/functions"
             exit 1
           fi
-          
+
           if [ ! -f "backend.yaml" ]; then
             echo "❌ Error: Template not found: backend.yaml"
             exit 1
           fi
-          
-          echo "Building SAM application..."
-          # Build the container image (image-repositories is only for deploy)
-          sam build --template backend.yaml
-          
+
+          echo "Step 1: Building SAM application..."
+          sam build --config-env backend
+
           # Verify build succeeded
           if [ ! -d ".aws-sam/build" ]; then
             echo "❌ Error: Build directory not created"
             exit 1
           fi
-          
+
           echo "✓ Build completed successfully"
-          echo "Build artifacts:"
-          ls -la .aws-sam/build/ || echo "No build directory"
-          
-          # Check if template was updated with image URI
-          if [ -f ".aws-sam/build/template.yaml" ]; then
-            echo "Checking built template for image URI..."
-            grep -A 2 "ImageUri" .aws-sam/build/template.yaml || echo "ImageUri not found in template"
-          fi
 
-      - name: Package and push image to ECR
-        working-directory: infrastructure/sam
-        env:
-          ECR_REPOSITORY: 471112678468.dkr.ecr.us-east-1.amazonaws.com/mlb-showdown-cards
-        run: |
-          echo "Packaging and pushing image to ECR..."
-          echo "Working directory: $(pwd)"
-          echo "ECR Repository: $ECR_REPOSITORY"
-          
-          # Verify build artifacts exist
-          if [ ! -d ".aws-sam/build" ]; then
-            echo "❌ Error: Build artifacts not found. Build step must have failed."
-            exit 1
-          fi
-          
-          # Verify built template exists
-          if [ ! -f ".aws-sam/build/template.yaml" ]; then
-            echo "❌ Error: Built template not found"
-            exit 1
-          fi
-          
-          # Verify local Docker image exists
-          echo "Checking for local Docker image..."
-          docker images | grep cardsfunction || echo "Local image not found by name"
-          
-          # Package the template and push image to ECR
-          # This will push the container image and update the template with ECR URI
-          sam package \
-            --template-file .aws-sam/build/template.yaml \
-            --output-template-file .aws-sam/build/packaged.yaml \
-            --image-repositories CardsFunction=$ECR_REPOSITORY \
-            --resolve-s3
-          
-          echo "✓ Image packaged and pushed to ECR"
-          echo "Checking packaged template..."
-          grep -A 2 "ImageUri" .aws-sam/build/packaged.yaml || echo "ImageUri not found in packaged template"
-
-      - name: Deploy SAM application
-        working-directory: infrastructure/sam
-        env:
-          ECR_REPOSITORY: 471112678468.dkr.ecr.us-east-1.amazonaws.com/mlb-showdown-cards
-        run: |
-          echo "Deploying to AWS..."
-          echo "Working directory: $(pwd)"
-          echo "ECR Repository: $ECR_REPOSITORY"
-          
-          # Verify packaged template exists
-          if [ ! -f ".aws-sam/build/packaged.yaml" ]; then
-            echo "❌ Error: Packaged template not found. Package step must have failed."
-            exit 1
-          fi
-          
-          echo "Deploying packaged template..."
+          echo "Step 2: Deploying to AWS (includes ECR push)..."
+          # sam deploy handles both packaging and deployment in one step
+          # This ensures ImageConfig is properly applied
           sam deploy \
-            --template-file .aws-sam/build/packaged.yaml \
             --config-env backend \
             --no-confirm-changeset \
-            --no-fail-on-empty-changeset \
-            --force-upload \
-            --stack-name mlb-showdown-backend
+            --no-fail-on-empty-changeset
+
+          echo "✓ Deployment completed successfully"
 
       - name: Verify deployment
         run: |
