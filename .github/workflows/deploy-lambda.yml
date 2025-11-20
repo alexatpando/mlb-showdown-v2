@@ -70,8 +70,10 @@ jobs:
           ls -la ${{ github.workspace }}/backend/serverless/functions/
 
       - name: Build SAM application
+        working-directory: infrastructure/sam
         run: |
           echo "Building Lambda container image..."
+          echo "Working directory: $(pwd)"
           echo "Repository root: ${{ github.workspace }}"
           
           # Verify required paths
@@ -80,18 +82,36 @@ jobs:
             exit 1
           fi
           
-          if [ ! -f "${{ github.workspace }}/infrastructure/sam/backend.yaml" ]; then
-            echo "❌ Error: Template not found: ${{ github.workspace }}/infrastructure/sam/backend.yaml"
+          if [ ! -f "backend.yaml" ]; then
+            echo "❌ Error: Template not found: backend.yaml"
             exit 1
           fi
           
-          cd ${{ github.workspace }}/infrastructure/sam
+          echo "Building SAM application..."
           sam build --template backend.yaml
+          
+          # Verify build succeeded
+          if [ ! -d ".aws-sam/build" ]; then
+            echo "❌ Error: Build directory not created"
+            exit 1
+          fi
+          
+          echo "✓ Build completed successfully"
+          ls -la .aws-sam/build/
 
       - name: Deploy SAM application
+        working-directory: infrastructure/sam
         run: |
           echo "Deploying to AWS..."
-          cd ${{ github.workspace }}/infrastructure/sam
+          echo "Working directory: $(pwd)"
+          
+          # Verify build artifacts exist
+          if [ ! -d ".aws-sam/build" ]; then
+            echo "❌ Error: Build artifacts not found. Build step must have failed."
+            exit 1
+          fi
+          
+          echo "Deploying with image_repositories from samconfig.yaml..."
           sam deploy \
             --config-env backend \
             --no-confirm-changeset \
