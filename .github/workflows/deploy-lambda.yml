@@ -103,11 +103,18 @@ jobs:
           echo "Step 2: Deploying to AWS (includes ECR push)..."
           # sam deploy handles both packaging and deployment in one step
           # This ensures ImageConfig is properly applied
+          # Use resolve-image-repos to automatically push to managed ECR
           sam deploy \
-            --config-env backend \
-            --image-repository "$ECR_REPOSITORY" \
+            --stack-name mlb-showdown-backend \
+            --region us-east-1 \
+            --capabilities CAPABILITY_IAM \
+            --resolve-s3 \
+            --resolve-image-repos \
             --no-confirm-changeset \
-            --no-fail-on-empty-changeset
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              DbSecretArn=arn:aws:secretsmanager:us-east-1:471112678468:secret:card-scraper/postgres-g5RY7f \
+              CertificateArn=arn:aws:acm:us-east-1:471112678468:certificate/3aa86f40-8088-4585-a7aa-f8541c71eddc
 
           echo "✓ Deployment completed successfully"
 
