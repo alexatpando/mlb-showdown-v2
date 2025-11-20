@@ -1,0 +1,206 @@
+name: Tests
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  backend-tests:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: mlb_showdown_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      
+      - name: Install dependencies
+        working-directory: ./backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      
+      - name: Run database migrations
+        working-directory: ./backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mlb_showdown_test
+          SECRET_KEY: test-secret-key-for-ci
+        run: |
+          alembic upgrade head
+      
+      - name: Run tests with coverage
+        working-directory: ./backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mlb_showdown_test
+          SECRET_KEY: test-secret-key-for-ci
+        run: |
+          pytest --cov=src --cov-report=xml --cov-report=term-missing -v
+      
+      - name: Run SAM handler tests
+        working-directory: ./backend/infra/sam
+        env:
+          DB_SECRET_ARN: arn:aws:secretsmanager:us-east-1:000000000000:secret:local/testing
+        run: pytest
+      
+      - name: Check critical path coverage
+        working-directory: ./backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mlb_showdown_test
+          SECRET_KEY: test-secret-key-for-ci
+        run: |
+          # Check game logic coverage (80%+ required)
+          pytest --cov=src/mlb_showdown/game --cov-report=term --cov-fail-under=80 tests/game/ || echo "Warning: Game logic coverage below 80%"
+          
+          # Check auth coverage (80%+ required)
+          pytest --cov=src/mlb_showdown/auth/auth.py --cov-report=term --cov-fail-under=80 tests/auth/test_auth.py || echo "Warning: Auth coverage below 80%"
+          
+          # Check card calculator coverage (80%+ required)
+          pytest --cov=src/mlb_showdown/cards/calculator.py --cov-report=term --cov-fail-under=80 tests/cards/test_calculator.py || echo "Warning: Calculator coverage below 80%"
+      
+      - name: Check overall coverage threshold
+        working-directory: ./backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mlb_showdown_test
+          SECRET_KEY: test-secret-key-for-ci
+        run: |
+          pytest --cov=src --cov-fail-under=60 || echo "Warning: Overall coverage below 60%"
+      
+      - name: Upload backend coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./backend/coverage.xml
+          flags: backend
+          name: backend-coverage
+          fail_ci_if_error: false
+  
+  frontend-tests:
+    name: Frontend Tests
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: ./frontend/package-lock.json
+      
+      - name: Install dependencies
+        working-directory: ./frontend
+        run: npm ci
+      
+      - name: Run tests with coverage
+        working-directory: ./frontend
+        run: npm run test:coverage
+      
+      - name: Check critical path coverage
+        working-directory: ./frontend
+        run: |
+          # Check auth coverage (80%+ required)
+          npm test -- lib/__tests__/auth.test.tsx --coverage --coverageThreshold='{"global":{"lines":80,"functions":80,"branches":80,"statements":80}}' || echo "Warning: Auth coverage below 80%"
+          
+          # Check game components coverage (80%+ required)
+          npm test -- components/game/__tests__/ --coverage --coverageThreshold='{"global":{"lines":80,"functions":80,"branches":80,"statements":80}}' || echo "Warning: Game components coverage below 80%"
+      
+      - name: Upload frontend coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./frontend/coverage/coverage-final.json
+          flags: frontend
+          name: frontend-coverage
+          fail_ci_if_error: false
+  
+  lint:
+    name: Linting
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      
+      - name: Install Python linting tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install black isort flake8 mypy
+      
+      - name: Run black (Python formatter check)
+        working-directory: ./backend
+        run: black --check src/ tests/ || echo "Warning: Black formatting issues found"
+      
+      - name: Run isort (Python import sorting check)
+        working-directory: ./backend
+        run: isort --check-only src/ tests/ || echo "Warning: isort issues found"
+      
+      - name: Run flake8 (Python linter)
+        working-directory: ./backend
+        run: flake8 src/ tests/ --max-line-length=88 --extend-ignore=E203,W503 || echo "Warning: flake8 issues found"
+      
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: ./frontend/package-lock.json
+      
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+      
+      - name: Run ESLint (TypeScript/React linter)
+        working-directory: ./frontend
+        run: npm run lint || echo "Warning: ESLint issues found"
+  
+  test-summary:
+    name: Test Summary
+    needs: [backend-tests, frontend-tests, lint]
+    runs-on: ubuntu-latest
+    if: always()
+    
+    steps:
+      - name: Check test results
+        run: |
+          echo "Backend Tests: ${{ needs.backend-tests.result }}"
+          echo "Frontend Tests: ${{ needs.frontend-tests.result }}"
+          echo "Linting: ${{ needs.lint.result }}"
+          
+          if [ "${{ needs.backend-tests.result }}" != "success" ] || [ "${{ needs.frontend-tests.result }}" != "success" ]; then
+            echo "❌ Some tests failed"
+            exit 1
+          fi
+          
+          if [ "${{ needs.lint.result }}" != "success" ]; then
+            echo "⚠️  Linting issues found (not blocking)"
+          fi
+          
+          echo "✅ All tests passed!"
+

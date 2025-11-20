@@ -1,0 +1,242 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Application resources for MLB Showdown (Lambda functions and HTTP API)
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 256
+    Tracing: Active
+    Architectures:
+    - x86_64
+Parameters:
+  Region:
+    Type: String
+    Default: us-east-1
+    Description: AWS region for resources
+  DbSecretArn:
+    Type: String
+    Default: arn:aws:secretsmanager:us-east-1:471112678468:secret:card-scraper/postgres-g5RY7f
+    Description: ARN of the Secrets Manager secret containing PostgreSQL credentials
+  CertificateArn:
+    Type: String
+    Description: ARN of ACM certificate for *.pando.codes
+  DomainName:
+    Type: String
+    Default: mlb-api.pando.codes
+    Description: Custom domain name for the API Gateway
+  HostedZoneId:
+    Type: String
+    Default: ''
+    Description: Route53 hosted zone ID for pando.codes (optional, only needed if
+      using Route53)
+Resources:
+  PublicApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+        - '*'
+        AllowMethods:
+        - GET
+        - PUT
+        - POST
+        - OPTIONS
+        AllowHeaders:
+        - Content-Type
+    Metadata:
+      SamResourceId: PublicApi
+  CardsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      ImageConfig:
+        Command:
+        - handlers.router.lambda_handler
+      Description: MLB Showdown API Lambda function with PostgreSQL support - container
+      ImageUri: 471112678468.dkr.ecr.us-east-1.amazonaws.com/mlb-showdown-cards:cardsfunction-4b0eda1ee38b-latest
+    Metadata:
+      DockerContext: /Users/noboa/Projects/mlb-showdown-v2/backend/serverless/functions
+      DockerTag: latest
+      Dockerfile: Dockerfile
+      Environment:
+        Variables:
+          DB_SECRET_ARN: arn:aws:secretsmanager:us-east-1:471112678468:secret:card-scraper/postgres-g5RY7f
+      Events:
+        Card:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /card
+          Type: HttpApi
+        Cards:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /cards
+          Type: HttpApi
+        CreateRecord:
+          Properties:
+            ApiId: PublicApi
+            Method: POST
+            Path: /records
+          Type: HttpApi
+        FilterOptionsBrands:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /filter-options/brands
+          Type: HttpApi
+        FilterOptionsChecklistIds:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /filter-options/checklist-ids
+          Type: HttpApi
+        FilterOptionsPlayers:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /filter-options/players
+          Type: HttpApi
+        FilterOptionsProducts:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /filter-options/products
+          Type: HttpApi
+        FilterOptionsSets:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /filter-options/sets
+          Type: HttpApi
+        FilterOptionsYears:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /filter-options/years
+          Type: HttpApi
+        GetRecord:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /record
+          Type: HttpApi
+        PlayerCards:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /players/{playerName}/cards
+          Type: HttpApi
+        Product:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /product
+          Type: HttpApi
+        Products:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /products
+          Type: HttpApi
+        Set:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /set
+          Type: HttpApi
+        Sets:
+          Properties:
+            ApiId: PublicApi
+            Method: GET
+            Path: /sets
+          Type: HttpApi
+        UpdateRecord:
+          Properties:
+            ApiId: PublicApi
+            Method: PUT
+            Path: /records
+          Type: HttpApi
+      Policies:
+      - Statement:
+        - Action:
+          - secretsmanager:GetSecretValue
+          - secretsmanager:DescribeSecret
+          Effect: Allow
+          Resource:
+          - arn:aws:secretsmanager:us-east-1:471112678468:secret:card-scraper/postgres-g5RY7f
+        Version: '2012-10-17'
+      SamResourceId: CardsFunction
+  ApiDomainName:
+    Type: AWS::ApiGatewayV2::DomainName
+    Properties:
+      DomainName:
+        Ref: DomainName
+      DomainNameConfigurations:
+      - CertificateArn:
+          Ref: CertificateArn
+        EndpointType: REGIONAL
+    Metadata:
+      SamResourceId: ApiDomainName
+  ApiMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    DependsOn: ApiDomainName
+    Properties:
+      ApiId:
+        Ref: PublicApi
+      DomainName:
+        Ref: DomainName
+      Stage: $default
+    Metadata:
+      SamResourceId: ApiMapping
+  ApiDnsRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: HasHostedZone
+    DependsOn: ApiDomainName
+    Properties:
+      HostedZoneId:
+        Ref: HostedZoneId
+      Name:
+        Ref: DomainName
+      Type: A
+      AliasTarget:
+        DNSName:
+          Fn::GetAtt:
+          - ApiDomainName
+          - RegionalDomainName
+        HostedZoneId:
+          Fn::GetAtt:
+          - ApiDomainName
+          - RegionalHostedZoneId
+    Metadata:
+      SamResourceId: ApiDnsRecord
+Conditions:
+  HasHostedZone:
+    Fn::Not:
+    - Fn::Equals:
+      - Ref: HostedZoneId
+      - ''
+Outputs:
+  ApiEndpoint:
+    Description: Public HTTP API endpoint URL (custom domain)
+    Value:
+      Fn::Sub: https://${DomainName}
+  ApiGatewayEndpoint:
+    Description: Auto-generated API Gateway endpoint URL (may change on updates)
+    Value:
+      Fn::Sub: https://${PublicApi}.execute-api.${Region}.amazonaws.com
+  ApiDomainRegionalName:
+    Description: Regional domain name for API Gateway (use this for DNS A record if
+      using external DNS)
+    Value:
+      Fn::GetAtt:
+      - ApiDomainName
+      - RegionalDomainName
+  ApiDomainRegionalHostedZoneId:
+    Description: Regional hosted zone ID for API Gateway (use this for DNS A record
+      if using external DNS)
+    Value:
+      Fn::GetAtt:
+      - ApiDomainName
+      - RegionalHostedZoneId

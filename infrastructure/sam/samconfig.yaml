@@ -1,0 +1,44 @@
+version: 0.1
+
+default:
+  package_format: "ZIP"
+  deploy:
+    parameters:
+      stack_name: "mlb-showdown"
+      region: "us-east-1"
+
+foundation:
+  global:
+    parameters:
+      stack_name: "mlb-showdown-foundation"
+      region: "us-east-1"
+      template_file: "foundation.yaml"
+      confirm_changeset: false
+      capabilities: "CAPABILITY_IAM"
+      fail_on_empty_changeset: false
+  deploy:
+    parameters:
+      parameter_overrides:
+        - VpcId=vpc-0926e89d67b87f051
+        - SubnetId1=subnet-05f761c11de692dbf
+        - SubnetId2=subnet-03ad660b768c7ea45
+        - RdsSecurityGroupId=sg-0798eee9ec44bce0e
+        - NatGatewaySubnetId=subnet-05f761c11de692dbf
+
+backend:
+  global:
+    parameters:
+      stack_name: "mlb-showdown-backend"
+      region: "us-east-1"
+      template_file: "backend.yaml"
+      capabilities: "CAPABILITY_IAM"
+      confirm_changeset: false
+      fail_on_empty_changeset: false
+  deploy:
+    parameters:
+      resolve_s3: true
+      image_repositories: "CardsFunction=471112678468.dkr.ecr.us-east-1.amazonaws.com/mlb-showdown-cards"
+      parameter_overrides:
+        - DbSecretArn=arn:aws:secretsmanager:us-east-1:471112678468:secret:card-scraper/postgres-g5RY7f
+        - CertificateArn=arn:aws:acm:us-east-1:471112678468:certificate/3aa86f40-8088-4585-a7aa-f8541c71eddc
+        # HostedZoneId is optional - only needed if using Route53. Leave empty if using external DNS (e.g., Porkbun)

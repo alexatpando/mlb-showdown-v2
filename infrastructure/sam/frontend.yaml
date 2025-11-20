@@ -1,0 +1,27 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Frontend infrastructure for MLB Showdown (placeholder for future implementation)
+
+# This is a placeholder template for future frontend infrastructure.
+# Frontend deployment resources (e.g., CloudFront, S3, etc.) will be added here.
+
+Parameters:
+  Region:
+    Type: String
+    Default: us-east-1
+    Description: AWS region for resources
+
+Resources:
+  # Frontend resources will be added here in the future
+  # Examples:
+  # - CloudFront distribution
+  # - S3 bucket for static assets
+  # - Lambda@Edge functions (if needed)
+
+Outputs:
+  # Frontend outputs will be added here when resources are implemented
+  # Example:
+  # FrontendUrl:
+  #   Description: Frontend application URL
+  #   Value: !GetAtt CloudFrontDistribution.DomainName
+

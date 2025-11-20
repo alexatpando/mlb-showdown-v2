@@ -1,0 +1,188 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Foundation infrastructure for MLB Showdown (NAT Gateway, Route Tables, Security Groups)
+
+Parameters:
+  Region:
+    Type: String
+    Default: us-east-1
+    Description: AWS region for resources
+  VpcId:
+    Type: String
+    Default: vpc-0926e89d67b87f051
+    Description: VPC ID where RDS instance is located
+  SubnetId1:
+    Type: String
+    Default: subnet-05f761c11de692dbf
+    Description: First subnet ID for Lambda function (must be in different AZ from SubnetId2)
+  SubnetId2:
+    Type: String
+    Default: subnet-03ad660b768c7ea45
+    Description: Second subnet ID for Lambda function (must be in different AZ from SubnetId1)
+  RdsSecurityGroupId:
+    Type: String
+    Default: sg-0798eee9ec44bce0e
+    Description: Security group ID of the RDS instance
+  NatGatewaySubnetId:
+    Type: String
+    Default: subnet-05f761c11de692dbf
+    Description: Public subnet ID for NAT Gateway (must be in same VPC)
+
+Resources:
+  # NAT Gateway resources for Lambda internet access
+  NatGatewayEIP:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-NATGateway-EIP'
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId: !GetAtt NatGatewayEIP.AllocationId
+      SubnetId: !Ref NatGatewaySubnetId
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-NATGateway'
+
+  LambdaRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref VpcId
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-Lambda-RouteTable'
+
+  LambdaRouteTableRoute:
+    Type: AWS::EC2::Route
+    DependsOn: NatGateway
+    Properties:
+      RouteTableId: !Ref LambdaRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId: !Ref NatGateway
+
+  LambdaSubnetRouteTableAssociation1:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetId1
+      RouteTableId: !Ref LambdaRouteTable
+
+  LambdaSubnetRouteTableAssociation2:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubnetId2
+      RouteTableId: !Ref LambdaRouteTable
+
+  # Security group for VPC endpoint (allows Lambda to communicate with Secrets Manager VPC endpoint)
+  VpcEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for Secrets Manager VPC endpoint
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          SourceSecurityGroupId: !Ref LambdaSecurityGroup
+          Description: Allow HTTPS from Lambda to VPC endpoint
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-VpcEndpoint-SG'
+
+  LambdaSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for Cards Lambda function to access RDS
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          DestinationSecurityGroupId: !Ref RdsSecurityGroupId
+          Description: Allow outbound to RDS PostgreSQL
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: Allow HTTPS for Secrets Manager and other AWS services
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: Allow HTTP for AWS services
+
+  # VPC Endpoint for Secrets Manager (allows Lambda to access Secrets Manager without internet)
+  SecretsManagerVpcEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref VpcId
+      ServiceName: !Sub 'com.amazonaws.${Region}.secretsmanager'
+      VpcEndpointType: Interface
+      SubnetIds:
+        - !Ref SubnetId1
+        - !Ref SubnetId2
+      SecurityGroupIds:
+        - !Ref VpcEndpointSecurityGroup
+      PrivateDnsEnabled: true
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: '*'
+            Action:
+              - 'secretsmanager:GetSecretValue'
+              - 'secretsmanager:DescribeSecret'
+            Resource: '*'
+
+  RdsSecurityGroupIngressRule:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref RdsSecurityGroupId
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      SourceSecurityGroupId: !Ref LambdaSecurityGroup
+      Description: Allow inbound PostgreSQL from Lambda function
+
+Outputs:
+  NatGatewayId:
+    Description: NAT Gateway ID for Lambda internet access
+    Value: !Ref NatGateway
+    Export:
+      Name: !Sub '${AWS::StackName}-NatGatewayId'
+
+  LambdaSecurityGroupId:
+    Description: Security Group ID for Lambda functions
+    Value: !Ref LambdaSecurityGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-LambdaSecurityGroupId'
+
+  LambdaRouteTableId:
+    Description: Route Table ID for Lambda subnets
+    Value: !Ref LambdaRouteTable
+    Export:
+      Name: !Sub '${AWS::StackName}-LambdaRouteTableId'
+
+  VpcId:
+    Description: VPC ID
+    Value: !Ref VpcId
+    Export:
+      Name: !Sub '${AWS::StackName}-VpcId'
+
+  SubnetId1:
+    Description: First subnet ID for Lambda functions
+    Value: !Ref SubnetId1
+    Export:
+      Name: !Sub '${AWS::StackName}-SubnetId1'
+  SubnetId2:
+    Description: Second subnet ID for Lambda functions
+    Value: !Ref SubnetId2
+    Export:
+      Name: !Sub '${AWS::StackName}-SubnetId2'
+
+  RdsSecurityGroupId:
+    Description: RDS Security Group ID
+    Value: !Ref RdsSecurityGroupId
+    Export:
+      Name: !Sub '${AWS::StackName}-RdsSecurityGroupId'
+
