@@ -71,10 +71,12 @@ jobs:
 
       - name: Build SAM application
         working-directory: infrastructure/sam
+        env:
+          ECR_REPOSITORY: 471112678468.dkr.ecr.us-east-1.amazonaws.com/mlb-showdown-cards
         run: |
           echo "Building Lambda container image..."
           echo "Working directory: $(pwd)"
-          echo "Repository root: ${{ github.workspace }}"
+          echo "ECR Repository: $ECR_REPOSITORY"
           
           # Verify required paths
           if [ ! -d "${{ github.workspace }}/backend/serverless/functions" ]; then
@@ -88,7 +90,9 @@ jobs:
           fi
           
           echo "Building SAM application..."
-          sam build --template backend.yaml
+          # Build with explicit image repository to ensure ECR push
+          sam build --template backend.yaml \
+            --image-repositories CardsFunction=$ECR_REPOSITORY
           
           # Verify build succeeded
           if [ ! -d ".aws-sam/build" ]; then
@@ -97,13 +101,23 @@ jobs:
           fi
           
           echo "✓ Build completed successfully"
-          ls -la .aws-sam/build/
+          echo "Build artifacts:"
+          ls -la .aws-sam/build/ || echo "No build directory"
+          
+          # Check if template was updated with image URI
+          if [ -f ".aws-sam/build/template.yaml" ]; then
+            echo "Checking built template for image URI..."
+            grep -A 2 "ImageUri" .aws-sam/build/template.yaml || echo "ImageUri not found in template"
+          fi
 
       - name: Deploy SAM application
         working-directory: infrastructure/sam
+        env:
+          ECR_REPOSITORY: 471112678468.dkr.ecr.us-east-1.amazonaws.com/mlb-showdown-cards
         run: |
           echo "Deploying to AWS..."
           echo "Working directory: $(pwd)"
+          echo "ECR Repository: $ECR_REPOSITORY"
           
           # Verify build artifacts exist
           if [ ! -d ".aws-sam/build" ]; then
@@ -111,9 +125,16 @@ jobs:
             exit 1
           fi
           
-          echo "Deploying with image_repositories from samconfig.yaml..."
+          # Verify built template exists
+          if [ ! -f ".aws-sam/build/template.yaml" ]; then
+            echo "❌ Error: Built template not found"
+            exit 1
+          fi
+          
+          echo "Deploying with explicit image repository..."
           sam deploy \
             --config-env backend \
+            --image-repositories CardsFunction=$ECR_REPOSITORY \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
             --force-upload
