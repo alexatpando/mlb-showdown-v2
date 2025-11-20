@@ -44,15 +44,19 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Build SAM application
-        working-directory: infrastructure/sam
         run: |
           echo "Building Lambda container image..."
+          echo "Repository root: ${{ github.workspace }}"
+          echo "Verifying paths exist..."
+          ls -la ${{ github.workspace }}/backend/serverless/functions/ || echo "DockerContext path not found"
+          ls -la ${{ github.workspace }}/infrastructure/sam/backend.yaml || echo "Template not found"
+          cd ${{ github.workspace }}/infrastructure/sam
           sam build --template backend.yaml
 
       - name: Deploy SAM application
-        working-directory: infrastructure/sam
         run: |
           echo "Deploying to AWS..."
+          cd ${{ github.workspace }}/infrastructure/sam
           sam deploy \
             --config-env backend \
             --no-confirm-changeset \
@@ -60,7 +64,6 @@ jobs:
             --force-upload
 
       - name: Verify deployment
-        working-directory: infrastructure/sam
         run: |
           echo "Verifying Lambda function deployment..."
           FUNCTION_NAME=$(aws cloudformation describe-stack-resources \
