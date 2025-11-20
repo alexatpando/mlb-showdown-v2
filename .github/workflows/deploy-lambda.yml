@@ -103,9 +103,9 @@ jobs:
           echo "Step 2: Deploying to AWS (includes ECR push)..."
           # sam deploy handles both packaging and deployment in one step
           # This ensures ImageConfig is properly applied
+          # Note: image_repositories is configured in samconfig.yaml under backend config
           sam deploy \
             --config-env backend \
-            --image-repository $ECR_REPOSITORY \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset
 
