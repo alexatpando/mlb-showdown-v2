@@ -105,6 +105,7 @@ jobs:
           # This ensures ImageConfig is properly applied
           sam deploy \
             --config-env backend \
+            --image-repository $ECR_REPOSITORY \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset
 
