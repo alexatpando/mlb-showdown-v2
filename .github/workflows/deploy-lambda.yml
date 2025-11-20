@@ -90,9 +90,8 @@ jobs:
           fi
           
           echo "Building SAM application..."
-          # Build with explicit image repository to ensure ECR push
-          sam build --template backend.yaml \
-            --image-repositories CardsFunction=$ECR_REPOSITORY
+          # Build the container image (image-repositories is only for deploy)
+          sam build --template backend.yaml
           
           # Verify build succeeded
           if [ ! -d ".aws-sam/build" ]; then
