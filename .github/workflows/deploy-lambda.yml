@@ -109,12 +109,12 @@ jobs:
             grep -A 2 "ImageUri" .aws-sam/build/template.yaml || echo "ImageUri not found in template"
           fi
 
-      - name: Deploy SAM application
+      - name: Package and push image to ECR
         working-directory: infrastructure/sam
         env:
           ECR_REPOSITORY: 471112678468.dkr.ecr.us-east-1.amazonaws.com/mlb-showdown-cards
         run: |
-          echo "Deploying to AWS..."
+          echo "Packaging and pushing image to ECR..."
           echo "Working directory: $(pwd)"
           echo "ECR Repository: $ECR_REPOSITORY"
           
@@ -130,13 +130,45 @@ jobs:
             exit 1
           fi
           
-          echo "Deploying with explicit image repository..."
-          sam deploy \
-            --config-env backend \
+          # Verify local Docker image exists
+          echo "Checking for local Docker image..."
+          docker images | grep cardsfunction || echo "Local image not found by name"
+          
+          # Package the template and push image to ECR
+          # This will push the container image and update the template with ECR URI
+          sam package \
+            --template-file .aws-sam/build/template.yaml \
+            --output-template-file .aws-sam/build/packaged.yaml \
             --image-repositories CardsFunction=$ECR_REPOSITORY \
+            --resolve-s3
+          
+          echo "✓ Image packaged and pushed to ECR"
+          echo "Checking packaged template..."
+          grep -A 2 "ImageUri" .aws-sam/build/packaged.yaml || echo "ImageUri not found in packaged template"
+
+      - name: Deploy SAM application
+        working-directory: infrastructure/sam
+        env:
+          ECR_REPOSITORY: 471112678468.dkr.ecr.us-east-1.amazonaws.com/mlb-showdown-cards
+        run: |
+          echo "Deploying to AWS..."
+          echo "Working directory: $(pwd)"
+          echo "ECR Repository: $ECR_REPOSITORY"
+          
+          # Verify packaged template exists
+          if [ ! -f ".aws-sam/build/packaged.yaml" ]; then
+            echo "❌ Error: Packaged template not found. Package step must have failed."
+            exit 1
+          fi
+          
+          echo "Deploying packaged template..."
+          sam deploy \
+            --template-file .aws-sam/build/packaged.yaml \
+            --config-env backend \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
-            --force-upload
+            --force-upload \
+            --stack-name mlb-showdown-backend
 
       - name: Verify deployment
         run: |
