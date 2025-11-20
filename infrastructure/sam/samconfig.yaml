@@ -40,7 +40,6 @@ backend:
   deploy:
     parameters:
       resolve_s3: true
-      resolve_image_repos: true
       parameter_overrides:
         - DbSecretArn=arn:aws:secretsmanager:us-east-1:471112678468:secret:card-scraper/postgres-g5RY7f
         - CertificateArn=arn:aws:acm:us-east-1:471112678468:certificate/3aa86f40-8088-4585-a7aa-f8541c71eddc
