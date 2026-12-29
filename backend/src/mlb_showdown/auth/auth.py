@@ -4,7 +4,7 @@ Authentication utilities for JWT tokens and password hashing.
 from datetime import datetime, timedelta
 from typing import Optional
 
-from jose import jwt
+import jwt
 from passlib.context import CryptContext
 
 from mlb_showdown.core.config import get_settings
@@ -84,6 +84,6 @@ def decode_access_token(token: str) -> Optional[dict]:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         return payload
-    except jwt.JWTError:
+    except jwt.PyJWTError:
         return None
 
