@@ -3,9 +3,9 @@ FastAPI dependencies for authentication and authorization.
 """
 from typing import Annotated
 
+import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from mlb_showdown.auth.auth import ALGORITHM, SECRET_KEY
@@ -46,7 +46,7 @@ async def get_current_user(
         if user_id_str is None:
             raise credentials_exception
         user_id = int(user_id_str)  # Convert string to int
-    except (JWTError, ValueError):
+    except (jwt.PyJWTError, ValueError):
         raise credentials_exception
     
     # Get user from database

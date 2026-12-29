@@ -3,7 +3,7 @@ Tests for authentication utilities (JWT, password hashing).
 """
 import pytest
 from datetime import datetime, timedelta
-from jose import jwt, JWTError
+import jwt
 
 from mlb_showdown.auth.auth import (
     verify_password,

@@ -23,7 +23,7 @@ The Team Building feature has been fully implemented, enabling users to create a
 - **auth.py**: JWT token generation, password hashing (bcrypt)
 - **dependencies.py**: FastAPI dependency for getting current user from JWT
 - Secure password hashing using passlib[bcrypt]
-- JWT tokens using python-jose
+- JWT tokens using PyJWT
 
 #### API Endpoints (`backend/src/mlb_showdown/api/routes/auth.py`)
 - `POST /api/auth/register` - Create new user account
@@ -80,7 +80,7 @@ All endpoints protected with JWT authentication.
 ### 5. Configuration ✅
 
 **Dependencies Added** (`backend/pyproject.toml`):
-- `python-jose[cryptography]` - JWT token handling
+- `pyjwt` - JWT token handling
 - `passlib[bcrypt]` - Password hashing
 
 **Config Updates** (`backend/src/mlb_showdown/core/config.py`):
